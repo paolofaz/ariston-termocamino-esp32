@@ -23,11 +23,6 @@ jobs:
       - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -DCONTACT_INVERTED=1 test/contact_test.cpp -o /tmp/contact-test-inverted && /tmp/contact-test-inverted
       - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude test/control_flow_test.cpp -o /tmp/control-flow-test && /tmp/control-flow-test
       - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude test/poll_schedule_test.cpp -o /tmp/poll-schedule-test && /tmp/poll-schedule-test
-      - run: pio run -e esp32dev
-      - run: pio run -e esp32dev-inverted
-      - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev/ArduinoJson/src test/mode_parser_test.cpp -o /tmp/mode-parser-test && /tmp/mode-parser-test
-      - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev/ArduinoJson/src -DCONTACT_INVERTED=0 test/status_api_test.cpp -o /tmp/status-test && /tmp/status-test
-      - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev/ArduinoJson/src -DCONTACT_INVERTED=1 test/status_api_test.cpp -o /tmp/status-test-inverted && /tmp/status-test-inverted
       - name: Package complete first-install binary
         run: |
           set -euo pipefail
@@ -40,6 +35,7 @@ jobs:
               env=esp32dev-inverted
               suffix="-inverted"
             fi
+            pio run -e "$env"
             build=".pio/build/$env"
             cp "$build/firmware.bin" "dist/firmware$suffix.bin"
             python "$HOME/.platformio/packages/tool-esptoolpy/esptool.py" --chip esp32 merge_bin \
@@ -50,6 +46,9 @@ jobs:
               0xe000 "$HOME/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin" \
               0x10000 "$build/firmware.bin"
           done
+      - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev-inverted/ArduinoJson/src test/mode_parser_test.cpp -o /tmp/mode-parser-test && /tmp/mode-parser-test
+      - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev-inverted/ArduinoJson/src -DCONTACT_INVERTED=0 test/status_api_test.cpp -o /tmp/status-test && /tmp/status-test
+      - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev-inverted/ArduinoJson/src -DCONTACT_INVERTED=1 test/status_api_test.cpp -o /tmp/status-test-inverted && /tmp/status-test-inverted
       - uses: actions/upload-artifact@v4
         with:
           name: ariston-termocamino-esp32
