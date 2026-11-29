@@ -26,6 +26,8 @@ jobs:
       - run: pio run -e esp32dev
       - run: pio run -e esp32dev-inverted
       - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev/ArduinoJson/src test/mode_parser_test.cpp -o /tmp/mode-parser-test && /tmp/mode-parser-test
+      - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev/ArduinoJson/src -DCONTACT_INVERTED=0 test/status_api_test.cpp -o /tmp/status-test && /tmp/status-test
+      - run: c++ -std=c++17 -Wall -Wextra -Werror -Iinclude -I.pio/libdeps/esp32dev/ArduinoJson/src -DCONTACT_INVERTED=1 test/status_api_test.cpp -o /tmp/status-test-inverted && /tmp/status-test-inverted
       - name: Package complete first-install binary
         run: |
           set -euo pipefail
@@ -92,6 +94,7 @@ jobs:
           - `ariston-termocamino-factory-inverted.bin`: prima installazione USB invertita, indirizzo 0x0.
           - `SHA256SUMS.txt`: checksum dei quattro binari.
 
+          API locale GET /api/status (sola lettura) per Home Assistant, senza nuove richieste Ariston.
           OTA conserva le impostazioni. Nessuna scrittura all'avvio, anche cambiando variante.
           La variante invertita richiede un collaudo sul relè reale.
           

@@ -12,6 +12,7 @@ Non richiede Home Assistant, Raspberry Pi, MQTT o altri dispositivi intermedi. U
 - Cambio automatico Estate/Inverno alla variazione stabile del contatto della pompa.
 - Lettura dello stato Ariston all'avvio e ogni ora, senza modificare la modalità della caldaia.
 - Dashboard web locale senza password, con stato, diagnostica e ultimi eventi.
+- API REST locale di sola lettura, utilizzabile anche da Home Assistant.
 - Configurazione Wi-Fi e Ariston direttamente da browser.
 - Verifica dello stato e riallineamento manuale.
 - Aggiornamenti firmware OTA senza perdita delle impostazioni.
@@ -121,6 +122,60 @@ La dashboard identifica la variante Normale o Invertita e mostra lo stato della 
 
 La lettura Ariston è un'osservazione storica, non una conferma in tempo reale. Eventuali disallineamenti o comandi non confermati vengono segnalati; l'avviso viene conservato in memoria anche dopo un riavvio. Non vengono memorizzati comandi da ripetere automaticamente.
 
+## Integrazione facoltativa con Home Assistant
+
+Dalla versione 1.0.2 entrambe le varianti espongono `GET /api/status`, un endpoint HTTP locale che restituisce lo stato già presente nella RAM dell'ESP32. Nessuna chiamata aggiuntiva ad Ariston, nessun MQTT, token o comando di scrittura. L'ESP32 continua a funzionare autonomamente.
+
+Esempio (sostituire l'indirizzo con quello effettivo):
+
+```bash
+curl http://192.168.0.61/api/status
+```
+
+```json
+{
+  "version": "1.0.2",
+  "inverted": false,
+  "automation_active": true,
+  "busy": false,
+  "pump": true,
+  "contact": "closed",
+  "requested_mode": "Estate",
+  "plant_mode": 0,
+  "boiler_mode": "Estate",
+  "last_read_epoch": 1795900000
+}
+```
+
+`pump` segue la variante del firmware, mentre `contact` rappresenta lo stato elettrico. `boiler_mode` è l'ultima modalità osservata sul cloud (non quella richiesta dal contatto). `last_read_epoch` è il timestamp Unix della lettura. I valori non ancora acquisiti sono restituiti come JSON null. La lettura della caldaia può rimanere storica in caso di errori cloud.
+
+Aggiungere al `configuration.yaml` di Home Assistant (oppure alla lista REST esistente, senza duplicare la chiave `rest:`):
+
+```yaml
+rest:
+  - resource: http://192.168.0.61/api/status
+    scan_interval: 60
+    timeout: 5
+    binary_sensor:
+      - name: "Pompa termocamino"
+        unique_id: pompa_termocamino
+        device_class: running
+        availability: "{{ value_json is mapping and value_json.pump is boolean }}"
+        value_template: "{{ value_json.pump == true }}"
+    sensor:
+      - name: "Modalità caldaia suocero"
+        unique_id: modalita_caldaia_suocero
+        availability: "{{ value_json is mapping and value_json.boiler_mode is string }}"
+        value_template: "{{ value_json.boiler_mode }}"
+        json_attributes:
+          - plant_mode
+          - last_read_epoch
+```
+
+Controllare la configurazione e riavviare Home Assistant. I due sensori condividono una singola richiesta ogni 60 secondi. Il timestamp della lettura Ariston è disponibile come attributo del sensore caldaia.
+
+L'endpoint usa gli stessi controlli di accesso della dashboard: Host e sottorete locale. In una configurazione a doppio NAT, Home Assistant può raggiungerlo se il router a valle traduce l'indirizzo sorgente nella sottorete dell'ESP32. Usare l'IP locale, preferibilmente riservato tramite DHCP. Non occorre aprire porte se la comunicazione è già possibile. Non esporre l'endpoint a Internet.
+
 ## Recupero e risoluzione dei problemi
 
 ### Wi-Fi non disponibile
@@ -167,4 +222,4 @@ GitHub Actions esegue i test della logica di contatto, del flusso di controllo, 
 - Il firmware non è real-time e non costituisce un interblocco di sicurezza. Eventuali esclusioni necessarie tra caldaia e termocamino devono essere realizzate localmente da un tecnico qualificato, indipendentemente da Internet.
 - L'OTA non prevede verifica crittografica della firma o rollback automatico. Utilizzare esclusivamente binari fidati del progetto.
 
-Lettura e transizioni Estate/Inverno sono state verificate su hardware reale. La variante invertita, il polling automatico, il recupero Wi-Fi e il funzionamento prolungato richiedono ulteriore verifica sul dispositivo.
+Lettura e transizioni Estate/Inverno sono state verificate su hardware reale. La variante invertita, l'endpoint REST, il polling automatico, il recupero Wi-Fi e il funzionamento prolungato richiedono ulteriore verifica sul dispositivo.

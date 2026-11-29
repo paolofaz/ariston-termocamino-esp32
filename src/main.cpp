@@ -10,6 +10,7 @@
 #include <atomic>
 #include <time.h>
 #include "automation.h"
+#include "status_api.h"
 #include "poll_schedule.h"
 #include "ariston_api.h"
 
@@ -17,7 +18,7 @@ namespace {
 constexpr int PIN=27, BOOT_PIN=0;
 constexpr uint32_t RECOVERY_DELAY=300000, BOOT_HOLD=10000;
 constexpr char HOST[]="ariston-termocamino";
-constexpr char VERSION[]="1.0.1";
+constexpr char VERSION[]="1.0.2";
 Preferences prefs;
 WebServer server(80);
 AristonConfig ariston;
@@ -305,6 +306,18 @@ void saveConfiguration(){
     sendText(200,"Configurazione salvata. Riavvio senza invio di comandi.");
     scheduleRestart();
 }
+void apiStatus(){
+    if(!requireLocal())return;
+    JsonDocument doc;
+    makeStatus(doc,VERSION,ready.load(),stableClosed.load(),operational.load(),
+               pendingOrBusy(),verified);
+    String body;
+    if(doc.overflowed() || !body.reserve(measureJson(doc)) || serializeJson(doc,body)!=measureJson(doc)){
+        sendText(503,"Memoria non disponibile");return;
+    }
+    headers();
+    server.send(200,"application/json; charset=utf-8",body);
+}
 void dashboard(){
     if(!requireLocal())return;
     String h=pageStart("Ariston Termocamino");
@@ -500,6 +513,7 @@ void setup(){
             logEvent("Worker non disponibile: automazione non disponibile");
         }else operational=true;
         server.on("/",HTTP_GET,dashboard);
+        server.on("/api/status",HTTP_GET,apiStatus);
         server.on("/test",HTTP_POST,testCloud);
         server.on("/align",HTTP_POST,alignCloud);
         server.on("/config",HTTP_GET,configurationPage);
