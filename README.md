@@ -17,6 +17,7 @@ Non richiede Home Assistant, Raspberry Pi, MQTT o altri dispositivi intermedi. U
 - Verifica dello stato e riallineamento manuale.
 - Aggiornamenti firmware OTA senza perdita delle impostazioni.
 - Access point Wi-Fi di recupero in caso di perdita della rete domestica.
+- Riavvio automatico dopo 30 minuti consecutivi senza Wi-Fi e manutenzione giornaliera alle 03:09 (ora italiana), senza comandi Ariston al riavvio.
 
 ## Come funziona
 
@@ -134,7 +135,7 @@ curl http://192.168.0.61/api/status
 
 ```json
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "inverted": false,
   "automation_active": true,
   "busy": false,
@@ -188,6 +189,14 @@ SHOW_RECOVERY
 
 Collegarsi alla rete di recupero, aprire http://192.168.4.1 e modificare la configurazione. L'access point si spegne quando la rete domestica torna disponibile. In modalità AP+STA, scansioni e cambi di canale possono interrompere temporaneamente la connessione di recupero.
 
+### Riavvio automatico (dalla versione 1.0.3)
+
+Se il Wi-Fi domestico rimane disconnesso per 30 minuti consecutivi, l'ESP32 si riavvia per tentare di recuperare la connessione. Una riconnessione azzera il timer; l'access point di recupero continua ad attivarsi dopo 5 minuti. Se la rete resta assente, il ciclo si ripete dopo una nuova attesa di 30 minuti. Il timer non dipende da NTP.
+
+Con Wi-Fi connesso e ora valida, è previsto un riavvio giornaliero alle 03:09 locali (ora solare/legale italiana). Se il dispositivo è occupato, può rinviarlo fino alle 03:18; se non trova una finestra libera, salta il riavvio giornaliero. Sono richiesti almeno 10 minuti di uptime per evitare riavvii ripetuti nella stessa finestra.
+
+Entrambi i riavvii sono sospesi in configurazione iniziale, durante operazioni Ariston o OTA, con BOOT premuto, contatto non stabile o un client collegato all'access point di recupero. Non cancellano credenziali o avvisi persistenti, non inviano comandi alla caldaia e non recuperano eventi persi durante il riavvio. La causa viene registrata sul monitor seriale. Il controllo offline rileva la perdita del collegamento Wi-Fi, non un guasto del solo cloud Ariston; se il loop è completamente bloccato, questi timer non possono intervenire.
+
 ### Errore Ariston
 
 Un HTTP 404 durante il login può indicare credenziali errate. Verificare email e password dalla pagina di configurazione. I login rifiutati comportano una pausa di 5 minuti. Le risposte HTTP 429 attivano un cooldown adattivo che rispetta anche il valore numerico di Retry-After.
@@ -211,7 +220,7 @@ pio device monitor
 
 Se PlatformIO è già installato tramite uv, utilizzare `uv tool install --force` con gli stessi argomenti. Il bundle delle CA TLS viene generato durante la compilazione. Per compilare o caricare la variante invertita usare `-e esp32dev-inverted` al posto di `-e esp32dev`. Il firmware OTA è in `.pio/build/esp32dev/firmware.bin` oppure `.pio/build/esp32dev-inverted/firmware.bin` (rinominato nella release).
 
-GitHub Actions esegue i test della logica di contatto, del flusso di controllo, del parser PlantMode e della temporizzazione del polling, quindi compila e prepara i binari di entrambe le varianti. La mappatura del contatto è verificata dai test in entrambe le polarità. Per pubblicare una nuova versione, aggiornare `VERSION` e avviare Build ESP32 con l'opzione `publish_release`, oppure includere `[release]` nel messaggio del commit su main. Le release esistenti non vengono sovrascritte.
+GitHub Actions esegue i test della logica di contatto, del flusso di controllo, del parser PlantMode e della temporizzazione del polling e dei riavvii automatici, quindi compila e prepara i binari di entrambe le varianti. La mappatura del contatto è verificata dai test in entrambe le polarità. Per pubblicare una nuova versione, aggiornare `VERSION` e avviare Build ESP32 con l'opzione `publish_release`, oppure includere `[release]` nel messaggio del commit su main. Le release esistenti non vengono sovrascritte.
 
 ## Sicurezza e limiti
 

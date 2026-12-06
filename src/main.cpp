@@ -12,13 +12,14 @@
 #include "automation.h"
 #include "status_api.h"
 #include "poll_schedule.h"
+#include "restart_schedule.h"
 #include "ariston_api.h"
 
 namespace {
 constexpr int PIN=27, BOOT_PIN=0;
 constexpr uint32_t RECOVERY_DELAY=300000, BOOT_HOLD=10000;
 constexpr char HOST[]="ariston-termocamino";
-constexpr char VERSION[]="1.0.2";
+constexpr char VERSION[]="1.0.3";
 Preferences prefs;
 WebServer server(80);
 AristonConfig ariston;
@@ -31,6 +32,7 @@ bool issue=false;
 const char* lastStatus="Nessun comando dall avvio";
 Observation verified{};
 PollSchedule pollSchedule;
+RestartSchedule restartSchedule;
 const char* lastPollStatus="In attesa della prima lettura automatica";
 char lastPollDetail[192]{};
 uint32_t attemptedCount=0, confirmedCount=0, errorCount=0;
@@ -225,6 +227,29 @@ bool postAuthorized(){
     return true;
 }
 void scheduleRestart(){restartRequested=true;restartAt=millis();operational=false;++generation;}
+void automaticRestart(){
+    // Do not interrupt configuration, OTA, cloud jobs or a contact transition.
+    if(setupMode||restartRequested||uploadStarted||pendingOrBusy()||
+       digitalRead(BOOT_PIN)!=HIGH||!ready.load()||rawClosed()!=stableClosed.load())return;
+    if(recoveryActive&&WiFi.softAPgetStationNum()>0)return;
+    const bool connected=WiFi.status()==WL_CONNECTED;
+    if(connected!=previouslyConnected)return; // Let loop handle the network edge first.
+    const uint32_t now=millis();
+    if(!connected&&restartSchedule.offlineDue(now)){
+        logEvent("Riavvio automatico: Wi-Fi assente da 30 minuti");
+        scheduleRestart();
+        return;
+    }
+    // Use the existing Italian timezone and NTP clock. Offline recovery uses millis().
+    if(!connected)return;
+    const time_t epoch=time(nullptr);
+    struct tm local{};
+    if(epoch>=1735689600&&localtime_r(&epoch,&local)&&
+       RestartSchedule::dailyDue(now,local.tm_hour,local.tm_min)){
+        logEvent("Riavvio automatico programmato (03:09)");
+        scheduleRestart();
+    }
+}
 bool loadSettings(){
     String json=prefs.getString("config","");
     JsonDocument d;
@@ -529,6 +554,7 @@ void loop(){
     serialCommands();bootButton();collectResults();
     if(!setupMode){
         bool connected=WiFi.status()==WL_CONNECTED;
+        restartSchedule.observeWifi(millis(),connected);
         if(connected!=previouslyConnected){
             previouslyConnected=connected;
             if(!connected){
@@ -561,6 +587,7 @@ void loop(){
         if(!restartRequested){readContact();automaticRead();}
     }
     server.handleClient();
+    automaticRestart();
     if(restartRequested && uint32_t(millis()-restartAt)>800 && !pendingOrBusy() && digitalRead(BOOT_PIN)==HIGH)ESP.restart();
     delay(10);
 }
