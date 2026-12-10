@@ -220,7 +220,9 @@ pio device monitor
 
 Se PlatformIO è già installato tramite uv, utilizzare `uv tool install --force` con gli stessi argomenti. Il bundle delle CA TLS viene generato durante la compilazione. Per compilare o caricare la variante invertita usare `-e esp32dev-inverted` al posto di `-e esp32dev`. Il firmware OTA è in `.pio/build/esp32dev/firmware.bin` oppure `.pio/build/esp32dev-inverted/firmware.bin` (rinominato nella release).
 
-GitHub Actions esegue i test della logica di contatto, del flusso di controllo, del parser PlantMode e della temporizzazione del polling e dei riavvii automatici, quindi compila e prepara i binari di entrambe le varianti. La mappatura del contatto è verificata dai test in entrambe le polarità. Per pubblicare una nuova versione, aggiornare `VERSION` e avviare Build ESP32 con l'opzione `publish_release`, oppure includere `[release]` nel messaggio del commit su main. Le release esistenti non vengono sovrascritte.
+GitHub Actions verifica la logica di contatto, il flusso di controllo, il parser PlantMode, la temporizzazione del polling e dei riavvii automatici e l'API di stato. I test del contatto e dell'API di stato coprono entrambe le polarità. Il workflow compila e prepara i binari di entrambe le varianti.
+
+Per pubblicare una nuova versione, aggiornare la costante `VERSION` in [`src/main.cpp`](src/main.cpp), mantenendo il formato `X.Y.Z`: il workflow ricava da lì il tag `vX.Y.Z`. Pubblicare da `main` con l'opzione `publish_release` del workflow Build ESP32 oppure includere `[release]` nel messaggio del commit che arriva su `main`. Le release esistenti non vengono sovrascritte.
 
 ## Sicurezza e limiti
 
